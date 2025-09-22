@@ -1,5 +1,6 @@
 // src/index.js
 const express = require('express');
+const cookieParser = require('cookie-parser');
 const { connectDB } = require('./config/database');
 const { connectRedis } = require('./config/redis');
 const routes = require('./routes');
@@ -11,6 +12,7 @@ const app = express();
 
 // Middleware
 app.use(express.json());
+app.use(cookieParser());
 
 // Routes
 app.use('/api', routes);

@@ -71,17 +71,41 @@ class UserService {
     // Find user
     const cacheKey = `user:email:${email}`;
     let user = await this.cacheRepository.get(cacheKey);
+    let isFromCache = false;
+    
     if (!user) {
       user = await this.userRepository.findUserByEmail(email);
-      if (user) await this.cacheRepository.set(cacheKey, user, 3600);
+      if (user) {
+        // Cache the plain object, not the Mongoose document
+        await this.cacheRepository.set(cacheKey, {
+          _id: user._id,
+          email: user.email,
+          password: user.password, // Store hashed password for comparison
+          role: user.role,
+          name: user.name,
+          createdAt: user.createdAt
+        }, 3600);
+      }
+    } else {
+      isFromCache = true;
     }
+    
     if (!user) throw new AppError('Invalid credentials', 401);
 
     // Verify password
-    const isMatch = await user.comparePassword(password);
+    let isMatch;
+    if (isFromCache) {
+      // If from cache, use bcrypt directly
+      const bcrypt = require('bcryptjs');
+      isMatch = await bcrypt.compare(password, user.password);
+    } else {
+      // If from database, use the model method
+      isMatch = await user.comparePassword(password);
+    }
+    
     if (!isMatch) throw new AppError('Invalid credentials', 401);
 
-    // Cache user by ID
+    // Cache user by ID (without password)
     await this.cacheRepository.set(`user:id:${user._id}`, {
       id: user._id,
       email: user.email,
@@ -93,7 +117,8 @@ class UserService {
     const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, { expiresIn: '1h' });
 
     return { user: { id: user._id, email: user.email, role: user.role, name: user.name }, token };
-  }
+}
+
 
   async getUser(id) {
     // Check cache first
